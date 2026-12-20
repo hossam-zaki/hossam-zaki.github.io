@@ -27,6 +27,27 @@ def inline(text):
     text = re.sub(r'(?<!\*)\*([^*]+)\*(?!\*)', r'<em>\1</em>', text)
     return text
 
+def list_html(lines):
+    """Bulleted list; indent a line by 2+ spaces to nest it under the one above."""
+    bullet = re.compile(r'^(\s*)[-*]\s+')
+    items = [(len(bullet.match(l).group(1)) // 2, inline(bullet.sub('', l))) for l in lines]
+    if all(level == 0 for level, _ in items):
+        return '<ul>' + ''.join(f'<li>{t}</li>' for _, t in items) + '</ul>'
+    out, depth = ['<ul>'], 0
+    for i, (level, text) in enumerate(items):
+        level = min(level, depth + 1)
+        if i and level > depth:
+            out.append('<ul>')
+        elif i:
+            out.append('</li>')
+            while depth > level:
+                out.append('</ul></li>')
+                depth -= 1
+        depth = level
+        out.append(f'<li>{text}')
+    out.append('</li>' + '</ul></li>' * depth + '</ul>')
+    return ''.join(out)
+
 def md_to_html(md):
     blocks = re.split(r'\n\s*\n', md.strip())
     out = []
@@ -43,9 +64,7 @@ def md_to_html(md):
             inner = ' '.join(l.lstrip()[1:].strip() for l in lines)
             out.append(f'<blockquote><p>{inline(inner)}</p></blockquote>')
         elif all(re.match(r'^\s*[-*]\s+', l) for l in lines):
-            bullet = re.compile(r'^\s*[-*]\s+')
-            items = ''.join('<li>' + inline(bullet.sub('', l)) + '</li>' for l in lines)
-            out.append(f'<ul>{items}</ul>')
+            out.append(list_html(lines))
         else:
             out.append(f'<p>{inline(" ".join(lines))}</p>')
     return '\n'.join(out)
